@@ -5,6 +5,7 @@ node_modules/
 .env
 .env.local
 .mcp.json
+/.invoice-workflow.local.json
 
 # Google OAuth credentials and tokens
 credentials.json
