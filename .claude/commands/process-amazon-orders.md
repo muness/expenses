@@ -39,13 +39,13 @@ Before starting, load `EXPENSE_OWNER_NAME`, `EXPENSE_OWNER_EMAIL`, and `XERO_REI
    - Ask: "Is this a business expense? (yes/no/skip)"
 
 5. **For business expenses** (grouped by calendar month `YYYY-MM` of `order_placed_date`):
-   - **Generate PDF invoice** using `amazon-order-to-pdf.cjs` into `/tmp/receipts-YYYY-MM/amazon-order-{order_number}.pdf` (see PDF Generation below)
+   - **Download Amazon's real invoice / Printable Order Summary PDFs** in one batch per calendar month via `amazon_download_invoices(order_ids=[...], output_dir="/tmp/receipts-YYYY-MM")` (falls back to `amazon-order-to-pdf.cjs` only if Amazon's invoice page is unavailable; see Receipt PDFs below).
    - Stage a line item for that month's DRAFT bill with per-line allocation:
      - `description`: `{order_placed_date} Amazon — {item_title_truncated} (Order #{order_number})`
      - `amount`: item price (or order total if single item; for gift-card orders where `grand_total` is 0/null, `subtotal + tax - promos`)
      - `accountCode`: appropriate per-line Xero account code (see Account Codes below)
      - `taxType` / `tracking`: include when applicable
-   - Add the PDF entry + metadata to `/tmp/receipts-YYYY-MM/manifest.json`
+   - Add each saved PDF path + metadata to `/tmp/receipts-YYYY-MM/manifest.json`
    - Never mix two different calendar months (or tax years) on the same bill.
 
 6. **Post each month's batch to Xero as a DRAFT bill + merged PDF packet**:
@@ -71,27 +71,35 @@ Before starting, load `EXPENSE_OWNER_NAME`, `EXPENSE_OWNER_EMAIL`, and `XERO_REI
    - Report totals: processed count, skipped count, subtotals by account code, total business expense amount
    - Do **not** call `xero_submit_bill` unless the user explicitly asks to submit.
 
-## PDF Generation (REQUIRED)
+## Receipt PDFs (REQUIRED)
 
-Every business expense line item MUST have a generated PDF included in the bill's attached receipt packet. Use `amazon-order-to-pdf.cjs` to generate PDFs from order data.
+Every business expense line item MUST have its receipt PDF included in the bill's attached receipt packet.
 
-### Method 1: Use the tool programmatically
+### Primary: Download Amazon's Real Invoice / Printable Order Summary (Preferred)
+
+Call `amazon_download_invoices` once per calendar month with the approved `order_ids`:
+
+```text
+amazon_download_invoices(
+  order_ids=["113-9513267-6793804", "..."],
+  output_dir="/tmp/receipts-YYYY-MM"
+)
+```
+
+- Downloads seller-issued invoice/credit-note PDFs directly when Amazon provides them; otherwise fetches Amazon's Printable Order Summary (`gp/css/summary/print.html`) and renders it to A4 PDF via Playwright Chromium (reusing one browser instance for the batch).
+- Skips files that already exist and returns exact saved file paths (`<date>_<order_number>_<item_hint>_<doc_type>.pdf`) to record in `/tmp/receipts-YYYY-MM/manifest.json`.
+
+### Fallback: Synthesize PDF from Scraped Order JSON (`amazon-order-to-pdf.cjs`)
+
+Use only if `amazon_download_invoices` fails for a specific order:
 
 ```javascript
 const { generateOrderPdf } = require('./amazon-order-to-pdf.cjs');
 
-// Generate PDF from order object
 const pdfPath = await generateOrderPdf(orderData, '/tmp/receipts-YYYY-MM/amazon-order-XXX.pdf');
 ```
 
-### Method 2: Generate HTML manually and convert
-
-1. Create HTML file at `/tmp/receipts-YYYY-MM/amazon-order-{order_number}.html` with the standard Order Summary template, then convert with `html-to-pdf.cjs`:
-```bash
-node html-to-pdf.cjs /tmp/receipts-YYYY-MM/amazon-order-{order_number}.html /tmp/receipts-YYYY-MM/amazon-order-{order_number}.pdf
-```
-
-2. Merge all monthly order PDFs into one indexed packet and attach to the DRAFT bill:
+Then merge all monthly order PDFs into one indexed packet (auto-compresses with Ghostscript if needed to stay ≤10 MB) and attach to the DRAFT bill:
 ```bash
 node scripts/merge-receipt-packet.mjs \
   --manifest /tmp/receipts-YYYY-MM/manifest.json \

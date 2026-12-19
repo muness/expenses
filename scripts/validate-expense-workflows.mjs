@@ -96,6 +96,11 @@ assertIncludes(
   "Amazon multi-month default lookback"
 );
 assertIncludes(
+  files.processAmazon,
+  "amazon_download_invoices",
+  "Amazon real invoice PDF download default"
+);
+assertIncludes(
   files.claude,
   "Monthly Bills + Merged PDF Packet Workflow (default)",
   "shared default bills workflow"
