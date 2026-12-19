@@ -56,13 +56,13 @@ for (const path of [files.processExpenses, files.processBills, files.processAmaz
 
 assertIncludes(
   files.processExpenses,
-  "Gmail: use configured Gmail plugin/app (`@gmail`)",
-  "Gmail plugin requirement"
+  "gmail-expenses-mcp.js",
+  "Gmail local MCP instructions"
 );
 assertIncludes(
   files.processExpenses,
-  "Outlook/O365: use the Outlook Email connector",
-  "Outlook connector requirement"
+  "@softeria/ms-365-mcp-server",
+  "Outlook local MCP instructions"
 );
 assertIncludes(
   files.processExpenses,

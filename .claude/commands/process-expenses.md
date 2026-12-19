@@ -15,18 +15,14 @@ Before starting, load the business identity from the project `.env` or its mount
 
 ## Instructions
 
-0. **Use the configured mail connectors only**:
-   - Gmail: use configured Gmail plugin/app (`@gmail`)
-     - Search with Gmail-native `search_emails`
-     - Read shortlisted message bodies with `batch_read_email` or `read_email`
-     - Read message attachments with `read_attachment`
-     - Apply/remove labels with Gmail plugin label actions
-     - Do **not** use the legacy Gmail MCP server or `~/.gmail-mcp` credentials
-   - Outlook/O365: use the Outlook Email connector
-     - List the curated queue with `list_messages` using `filter="flag/flagStatus eq 'flagged'"` and `order_by="receivedDateTime desc"`
-     - Also search Outlook with `search_messages` for recent likely receipt/invoice terms, because O365-only invoices are not always flagged
-     - Read shortlisted message bodies with `fetch_message` or `fetch_messages_batch`
-     - Read attachments with `list_attachments` then `fetch_attachment`
+0. **Use the configured mail MCPs / connectors**:
+   - **Gmail**: use whichever Gmail integration is mounted in the active harness:
+     - **omp / local stdio MCP (`gmail-expenses` in `gmail-expenses-mcp.js`)**: `gmail_list_starred`, `gmail_search`, `gmail_get_email` (supports `saveHtmlPath` for direct HTML→PDF export), `gmail_get_attachment`, `gmail_label` (`xero/processed` / `xero/skipped`), `gmail_unstar`. One-time auth: `node gmail-expenses-mcp.js auth`.
+     - **Codex (`@gmail` plugin)**: `search_emails`, `batch_read_email` / `read_email`, `read_attachment`, and Gmail plugin label actions.
+   - **Outlook/O365**: use whichever Outlook integration is mounted in the active harness:
+     - **omp / local stdio MCP (`outlook-email` via `@softeria/ms-365-mcp-server`)**: `list-mail-messages` (with `--filter "flag/flagStatus eq 'flagged'"` or `--search '"receipt"'` — never combine `$filter` and `$search` on one Graph call), `get-mail-message`, `list-mail-attachments`, `download-bytes-to-file`, `update-mail-message`. One-time auth: `npx -y @softeria/ms-365-mcp-server --preset mail --no-delete --auth-browser --login`.
+     - **Codex (`outlook-email` plugin)**: `list_messages`, `search_messages`, `fetch_message` / `fetch_messages_batch`, `list_attachments`, `fetch_attachment`.
+   - Common Outlook tracking rules:
      - Track processed/skipped state with Outlook categories named `xero/processed` and `xero/skipped`
      - Create missing Outlook categories before applying them
      - Preserve any existing Outlook categories when adding `xero/processed` or `xero/skipped`; the Outlook category write replaces the full category list

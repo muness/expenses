@@ -130,6 +130,13 @@ Review recent Amazon orders and add allocated line items + merged receipt PDFs t
 
 You'll be prompted for your Amazon 2FA code if enabled.
 
+## Local MCP Servers (omp / Claude / Codex)
+
+- **Xero (`../xero-expenses-mcp/index.js`)**: one-time auth via `XERO_CLIENT_ID=... node ../xero-expenses-mcp/index.js auth` (tokens saved in `~/.xero-mcp/token.json`).
+- **Amazon (`../amazon-order-mcp`)**: one-time browser login via `uv --directory ../amazon-order-mcp run amazon-orders login --browser`.
+- **Gmail (`gmail-expenses-mcp.js`)**: save Google Desktop OAuth JSON at `~/.gmail-mcp/gcp-oauth.keys.json` (or set `GMAIL_CLIENT_ID` + `GMAIL_CLIENT_SECRET`), then run `node gmail-expenses-mcp.js auth` (tokens saved in `~/.gmail-mcp/gmail-token.json`).
+- **Outlook / Office 365 (`@softeria/ms-365-mcp-server`)**: one-time browser login via `npx -y @softeria/ms-365-mcp-server --preset mail --no-delete --auth-browser --login`.
+
 Amazon order processing state can be kept in SQLite:
 
 ```bash
