@@ -20,6 +20,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import { execFileSync } from "node:child_process";
 import { PDFDocument, StandardFonts, rgb } from "pdf-lib";
 
 export const XERO_MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024; // 10 MB Xero API limit
@@ -324,9 +325,45 @@ export async function mergeReceiptPacket({
   }
 
   finalDoc.setTitle(sanitizeWinAnsi(title));
-  const pdfBytes = await finalDoc.save({ useObjectStreams: true });
+  let pdfBytes = await finalDoc.save({ useObjectStreams: true });
+
+  const resolvedOut = path.resolve(outputPath);
+  fs.mkdirSync(path.dirname(resolvedOut), { recursive: true });
+  fs.writeFileSync(resolvedOut, pdfBytes);
+
+  let compressed = false;
+  if (pdfBytes.length > maxBytes && maxBytes >= 1024 * 1024) {
+    const tmpCompressed = `${resolvedOut}.compressed.pdf`;
+    try {
+      execFileSync(
+        "gs",
+        [
+          "-sDEVICE=pdfwrite",
+          "-dCompatibilityLevel=1.4",
+          "-dPDFSETTINGS=/ebook",
+          "-dNOPAUSE",
+          "-dQUIET",
+          "-dBATCH",
+          `-sOutputFile=${tmpCompressed}`,
+          resolvedOut,
+        ],
+        { stdio: "ignore" }
+      );
+      const smaller = fs.readFileSync(tmpCompressed);
+      if (smaller.length < pdfBytes.length) {
+        fs.renameSync(tmpCompressed, resolvedOut);
+        pdfBytes = smaller;
+        compressed = true;
+      } else {
+        fs.unlinkSync(tmpCompressed);
+      }
+    } catch {
+      if (fs.existsSync(tmpCompressed)) fs.unlinkSync(tmpCompressed);
+    }
+  }
 
   if (pdfBytes.length > maxBytes) {
+    fs.unlinkSync(resolvedOut);
     const actualMb = (pdfBytes.length / (1024 * 1024)).toFixed(2);
     const limitMb = (maxBytes / (1024 * 1024)).toFixed(2);
     throw new Error(
@@ -334,16 +371,13 @@ export async function mergeReceiptPacket({
     );
   }
 
-  const resolvedOut = path.resolve(outputPath);
-  fs.mkdirSync(path.dirname(resolvedOut), { recursive: true });
-  fs.writeFileSync(resolvedOut, pdfBytes);
-
   return {
     outputPath: resolvedOut,
     receiptCount: entries.length,
     coverPageCount,
     totalPages: finalDoc.getPageCount(),
     sizeBytes: pdfBytes.length,
+    compressed,
     entries: entries.map(({ index, fileName, pageCount, startPage, endPage }) => ({
       index,
       fileName,

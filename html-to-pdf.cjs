@@ -49,7 +49,19 @@ async function htmlToPdf(inputPath, outputPath) {
   });
   try {
     const page = await browser.newPage();
-    await page.goto(`file://${inputFile}`, { waitUntil: 'networkidle0' });
+    const allowRemoteImages = process.env.PDF_ALLOW_REMOTE_IMAGES === '1';
+    if (!allowRemoteImages) {
+      await page.setRequestInterception(true);
+      page.on('request', (req) => {
+        const url = req.url();
+        if (url.startsWith('http://') || url.startsWith('https://')) {
+          req.abort();
+        } else {
+          req.continue();
+        }
+      });
+    }
+    await page.goto(`file://${inputFile}`, { waitUntil: allowRemoteImages ? 'networkidle0' : 'domcontentloaded' });
     await page.pdf({
       path: outputFile,
       format: 'A4',
