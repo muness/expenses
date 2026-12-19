@@ -29,33 +29,31 @@ function assertNotIncludes(path, text, label = text) {
   }
 }
 
-for (const path of [files.agents, files.claude, files.processExpenses, files.processAmazon]) {
-  assertIncludes(path, "XERO_EXPENSE_USER_ID", "configured Xero expense user ID");
+for (const path of [files.agents, files.claude, files.processExpenses, files.processBills, files.processAmazon]) {
+  assertIncludes(path, "XERO_REIMBURSEMENT_VENDOR", "configured reimbursement vendor");
   assertIncludes(path, "EXPENSE_OWNER_EMAIL", "configured expense owner email");
+}
+
+for (const path of [files.agents, files.claude]) {
+  assertIncludes(path, "XERO_EXPENSE_USER_ID", "configured legacy Xero expense user ID");
 }
 
 assertIncludes(files.agents, "there is no hardcoded client list", "client list remains runtime configuration");
 assertIncludes(files.claude, "no client list", "client list remains runtime configuration");
-for (const path of [files.agents, files.claude, files.processExpenses, files.processAmazon]) {
+for (const path of [files.agents, files.claude, files.processExpenses, files.processBills, files.processAmazon]) {
   assertNotIncludes(path, "muness@217castle.com", "hardcoded owner email");
   assertNotIncludes(path, "830afbab-8e01-4618-9ed2-6197d5768be5", "hardcoded Xero user ID");
 }
 
-assertIncludes(
-  files.processExpenses,
-  "Never default to the first returned Xero user",
-  "no first-user default"
-);
-assertIncludes(
-  files.processExpenses,
-  "Do not create Xero bills, draft bills, or bill line items in this workflow",
-  "receipt workflow must not create bills"
-);
-assertIncludes(
-  files.processExpenses,
-  "Do not batch receipts into an expense claim or submit an expense claim unless the user explicitly asks",
-  "no automatic claim batching/submission"
-);
+// Monthly DRAFT bills + per-line allocation + merged PDF packet guardrails
+for (const path of [files.processExpenses, files.processBills, files.processAmazon]) {
+  assertIncludes(path, "scripts/merge-receipt-packet.mjs", "merged receipt packet script");
+  assertIncludes(path, "overwrite: true", "attachment overwrite for updated monthly packet");
+  assertIncludes(path, "xero_add_line_items_to_bill", "batch per-line allocation tool");
+  assertIncludes(path, "xero_submit_bill", "explicit-only bill submission guard");
+  assertNotIncludes(path, "xero_attach_file_to_receipt", "legacy per-receipt attachment tool");
+}
+
 assertIncludes(
   files.processExpenses,
   "Gmail: use configured Gmail plugin/app (`@gmail`)",
@@ -66,51 +64,46 @@ assertIncludes(
   "Outlook/O365: use the Outlook Email connector",
   "Outlook connector requirement"
 );
-assertNotIncludes(
+assertIncludes(
   files.processExpenses,
-  "# Process Business Expense Emails (Batched)",
-  "batched heading"
+  "Never mix expenses from two different calendar months",
+  "calendar month boundary guard"
 );
-assertNotIncludes(
+assertIncludes(
   files.processExpenses,
-  "confirm the single batched expense claim was created",
-  "automatic batched claim final output"
+  "never call `xero_submit_bill` unless the user explicitly asks",
+  "no automatic bill submission"
 );
 
 assertIncludes(
   files.processBills,
-  "Use this workflow only when the user explicitly invokes `process-expenses-bills`",
-  "bills workflow explicit-invocation guard"
+  "Never call `xero_submit_bill` unless the user explicitly asks",
+  "bills workflow no automatic submission"
 );
 assertIncludes(
-  files.processBills,
-  "If the user invokes `process-expenses`, asks for expense receipts/claims, asks what to reimburse, or says not to use bills",
-  "bills workflow must yield to receipt workflow"
+  files.processAmazon,
+  "Do **not** call `xero_submit_bill` unless the user explicitly asks",
+  "Amazon workflow no automatic submission"
+);
+assertIncludes(
+  files.processAmazon,
+  "Never mix two different calendar months",
+  "Amazon calendar month boundary guard"
+);
+assertIncludes(
+  files.processAmazon,
+  'time_filter="months-3"',
+  "Amazon multi-month default lookback"
 );
 assertIncludes(
   files.claude,
-  "If the user asks for `/process-expenses`, expense receipts, claims, or reimbursements, do not create Xero bills unless the user explicitly changes the workflow.",
-  "shared workflow routing guard"
+  "Monthly Bills + Merged PDF Packet Workflow (default)",
+  "shared default bills workflow"
 );
 assertIncludes(
   files.agents,
-  "`/process-expenses` creates Xero receipts only",
-  "repo agent receipt-only guard"
-);
-assertIncludes(
-  files.processAmazon,
-  "This workflow creates Xero receipts only. Do not create Xero bills, draft bills, or bill line items unless the user explicitly switches to `process-expenses-bills`.",
-  "Amazon workflow receipt-only guard"
-);
-assertIncludes(
-  files.processAmazon,
-  "Do not batch receipts into an expense claim or submit an expense claim unless the user explicitly asks",
-  "Amazon workflow no automatic claim batching/submission"
-);
-assertNotIncludes(
-  files.processAmazon,
-  "**Bills workflow**",
-  "Amazon receipt workflow must not contain bills workflow directive"
+  "Never auto-submit bills (`xero_submit_bill`) unless the user explicitly asks.",
+  "repo agent no-auto-submit guard"
 );
 
 console.log("Expense workflow guardrails OK");

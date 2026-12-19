@@ -7,8 +7,8 @@ When a user asks for one of these workflows, read the matching command file comp
 
 - Invoice from Clockify: `.claude/commands/generate-invoice-from-clockify.md`
 - Amazon expenses: `.claude/commands/process-amazon-orders.md`
-- Expense bills workflow: `.claude/commands/process-expenses-bills.md`
-- Legacy expense receipts workflow: `.claude/commands/process-expenses.md`
+- Email expenses (monthly bills + merged PDF packet): `.claude/commands/process-expenses.md`
+- Expense bills workflow (alias): `.claude/commands/process-expenses-bills.md`
 
 The `.agents/skills/*/source.md` files symlink to those recipes for convenience. Do not apply these skills outside this repo.
 
@@ -23,7 +23,9 @@ Business identity configuration:
 
 Guardrails for Xero expense workflows:
 
-- `/process-expenses` creates Xero receipts only, using the configured `XERO_EXPENSE_USER_ID`. Verify it against `xero_list_users`; never default to the first user returned by Xero.
-- `/process-expenses` must not create Xero bills, draft bills, bill line items, or submit/batch an expense claim unless the user explicitly asks for that separate step.
-- `/process-expenses-bills` is only for explicit bill workflow requests.
+- `/process-expenses`, `/process-expenses-bills`, and `/process-amazon-orders` all post personal-card business expenses to monthly Xero **DRAFT `ACCPAY` bills** for `XERO_REIMBURSEMENT_VENDOR` with **per-line-item `accountCode`** (and optional `taxType`/`tracking`) allocation.
+- Never mix different calendar months or tax years on the same bill.
+- Merge each month's receipt PDFs/images into one indexed PDF packet with `scripts/merge-receipt-packet.mjs` (≤10 MB) and attach it with `xero_attach_file(..., { overwrite: true })` instead of hitting Xero's 10-attachment-per-bill limit.
+- Never auto-submit bills (`xero_submit_bill`) unless the user explicitly asks.
+- Do not use deprecated `xero_create_receipt` / `xero_submit_expense_claim` (Classic Expenses API retires Feb 2027) unless the user explicitly asks for legacy expense claims; if explicitly requested, verify `XERO_EXPENSE_USER_ID` against `xero_list_users` and never default to the first user.
 - After changing expense workflow instructions, run `npm run validate:workflows`.

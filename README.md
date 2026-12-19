@@ -12,8 +12,9 @@ Process Gmail receipts and Amazon orders into Xero expenses using Codex/Claude.
 
 ## Features
 
-- **Gmail Expenses**: Star emails with receipts/invoices, run `/process-expenses` to create Xero receipts
-- **Amazon Orders**: Run `/process-amazon-orders` to review recent Amazon purchases and expense business items
+- **Email Expenses**: Star Gmail / flag Outlook emails with receipts/invoices, run `/process-expenses` to create monthly Xero DRAFT bills with per-line account allocation and a merged PDF receipt packet
+- **Amazon Orders**: Run `/process-amazon-orders` to review recent Amazon purchases and add allocated business line items + merged PDFs to monthly Xero DRAFT bills
+- **Receipt Packet Merger**: Run `npm run merge:packet -- --manifest /tmp/manifest.json --output /tmp/Expenses-YYYY-MM-Receipts.pdf` to combine receipt PDFs/images into one indexed PDF packet (≤10 MB)
 - **Invoice Generation**: Run `/generate-invoice-from-clockify` to create Xero invoices from Clockify time entries
 
 ## Setup
@@ -121,7 +122,7 @@ Star emails in Gmail that contain invoices/receipts, then:
 
 ### Process Amazon Orders
 
-Review recent Amazon orders and create receipts for business expenses:
+Review recent Amazon orders and add allocated line items + merged receipt PDFs to monthly Xero DRAFT bills:
 
 ```
 /process-amazon-orders

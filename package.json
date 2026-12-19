@@ -7,7 +7,9 @@
     "test-auth": "node test-auth.js",
     "amazon-status:migrate": "node scripts/amazon-status.mjs migrate",
     "amazon-status:summary": "node scripts/amazon-status.mjs summary",
-    "validate:workflows": "node scripts/validate-expense-workflows.mjs"
+    "validate:workflows": "node scripts/validate-expense-workflows.mjs",
+    "merge:packet": "node scripts/merge-receipt-packet.mjs",
+    "test": "node --test scripts/merge-receipt-packet.test.mjs scripts/invoice-workflow.test.mjs && npm run validate:workflows"
   },
   "keywords": [
     "expenses",
@@ -21,6 +23,7 @@
     "dotenv": "^17.2.3",
     "googleapis": "^168.0.0",
     "open": "^11.0.0",
+    "pdf-lib": "^1.17.1",
     "puppeteer": "^24.33.0",
     "xero-node": "^13.3.0"
   }
