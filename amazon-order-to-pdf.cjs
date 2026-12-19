@@ -42,6 +42,10 @@ function chromeExecutablePath() {
     process.env.PUPPETEER_EXECUTABLE_PATH,
     '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     '/Applications/Chromium.app/Contents/MacOS/Chromium',
+    '/usr/bin/google-chrome-stable',
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser',
   ].filter(Boolean);
 
   return candidates.find((candidate) => fs.existsSync(candidate));
@@ -125,7 +129,18 @@ function generateOrderHtml(order) {
     summaryRows += `<div class="summary-row"><span>Estimated tax:</span><span>$${order.estimated_tax}</span></div>`;
   }
 
-  summaryRows += `<div class="summary-row total"><span>Grand Total:</span><span>$${order.grand_total}</span></div>`;
+  if (order.gift_card) {
+    summaryRows += `<div class="summary-row"><span>Gift Card Applied:</span><span>$${order.gift_card}</span></div>`;
+  }
+
+  const effectiveTotal =
+    order.grand_total != null && parseFloat(order.grand_total) > 0
+      ? parseFloat(order.grand_total).toFixed(2)
+      : order.gift_card
+        ? Math.abs(parseFloat(order.gift_card)).toFixed(2)
+        : (parseFloat(order.total_before_tax || order.subtotal || 0) + parseFloat(order.estimated_tax || 0)).toFixed(2);
+
+  summaryRows += `<div class="summary-row total"><span>Grand Total:</span><span>$${effectiveTotal}</span></div>`;
 
   // Build items HTML
   let itemsHtml = '';
@@ -143,8 +158,10 @@ function generateOrderHtml(order) {
 
   // Payment method
   const paymentMethod = order.payment_method
-    ? `${order.payment_method} ending in ${order.payment_method_last_4}`
-    : 'Unknown';
+    ? `${order.payment_method}${order.payment_method_last_4 ? ` ending in ${order.payment_method_last_4}` : ''}`
+    : order.gift_card
+      ? 'Amazon Gift Card Balance'
+      : 'Unknown';
 
   return `<!DOCTYPE html>
 <html>
@@ -212,56 +229,69 @@ function escapeHtml(str) {
 /**
  * Generate PDF from order data
  */
-async function generateOrderPdf(order, outputPath) {
+async function generateOrderPdf(order, outputPath, existingBrowser = null) {
   const html = generateOrderHtml(order);
+  fs.mkdirSync(path.dirname(path.resolve(outputPath)), { recursive: true });
 
-  // Write HTML to temp file
-  const htmlPath = outputPath.replace('.pdf', '.html');
-  fs.writeFileSync(htmlPath, html);
+  const browser =
+    existingBrowser ||
+    (await puppeteer.launch({
+      headless: 'new',
+      executablePath: chromeExecutablePath(),
+    }));
 
-  // Convert to PDF using Puppeteer
-  const browser = await puppeteer.launch({
-    headless: 'new',
-    executablePath: chromeExecutablePath(),
-  });
-  const page = await browser.newPage();
-  await page.setContent(html, { waitUntil: 'networkidle0' });
-  await page.pdf({
-    path: outputPath,
-    format: 'A4',
-    margin: { top: '20mm', right: '20mm', bottom: '20mm', left: '20mm' },
-    printBackground: true
-  });
-  await browser.close();
-
-  // Clean up HTML file
-  fs.unlinkSync(htmlPath);
+  try {
+    const page = await browser.newPage();
+    try {
+      await page.setContent(html, { waitUntil: 'networkidle0' });
+      await page.pdf({
+        path: outputPath,
+        format: 'A4',
+        margin: { top: '20mm', right: '20mm', bottom: '20mm', left: '20mm' },
+        printBackground: true,
+      });
+    } finally {
+      await page.close();
+    }
+  } finally {
+    if (!existingBrowser) {
+      await browser.close();
+    }
+  }
 
   return outputPath;
 }
 
 /**
- * Generate PDFs for multiple orders
+ * Generate PDFs for multiple orders (reusing one browser instance)
  */
 async function generateOrderPdfs(orders, outputDir = '/tmp') {
   const results = [];
+  const browser = await puppeteer.launch({
+    headless: 'new',
+    executablePath: chromeExecutablePath(),
+  });
 
-  for (const order of orders) {
-    if (!order.order_number || !order.grand_total) {
-      console.log(`Skipping order without number or total`);
-      continue;
+  try {
+    for (const order of orders) {
+      if (!order.order_number || (order.grand_total == null && !order.gift_card && !order.subtotal)) {
+        console.log(`Skipping order without number or total`);
+        continue;
+      }
+
+      const outputPath = path.join(outputDir, `amazon-order-${order.order_number}.pdf`);
+
+      try {
+        await generateOrderPdf(order, outputPath, browser);
+        results.push({ order_number: order.order_number, path: outputPath, success: true });
+        console.log(`Generated: ${outputPath}`);
+      } catch (error) {
+        results.push({ order_number: order.order_number, error: error.message, success: false });
+        console.error(`Failed to generate PDF for ${order.order_number}: ${error.message}`);
+      }
     }
-
-    const outputPath = path.join(outputDir, `amazon-order-${order.order_number}.pdf`);
-
-    try {
-      await generateOrderPdf(order, outputPath);
-      results.push({ order_number: order.order_number, path: outputPath, success: true });
-      console.log(`Generated: ${outputPath}`);
-    } catch (error) {
-      results.push({ order_number: order.order_number, error: error.message, success: false });
-      console.error(`Failed to generate PDF for ${order.order_number}: ${error.message}`);
-    }
+  } finally {
+    await browser.close();
   }
 
   return results;
